@@ -969,6 +969,38 @@ class ApiController {
     }
   }
 
+  /**
+   * Machines with production records for a line in a date range.
+   * Used by Reports filters when machine_centres.work_centre_id is no longer set (line released).
+   */
+  async getReportLineMachines(req, res) {
+    try {
+      const hasLine = req.query.workCentreId !== undefined && req.query.workCentreId !== '';
+      const workCentreId = hasLine ? parseInt(req.query.workCentreId, 10) : null;
+      const { fromDate, toDate } = req.query;
+      const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+      if ((hasLine && !Number.isInteger(workCentreId)) || !dateRe.test(fromDate || '') || !dateRe.test(toDate || '')) {
+        return res.status(400).json({ success: false, error: 'fromDate and toDate (YYYY-MM-DD) are required; workCentreId must be numeric when given' });
+      }
+      const params = hasLine ? [workCentreId, fromDate, toDate] : [fromDate, toDate];
+      const [rows] = await db.query(
+        `SELECT mcp.machine_id,
+                COALESCE(MAX(mc.machine_name), MAX(mc.name), mcp.machine_id) AS machine_name,
+                MAX(mc.id) AS id
+         FROM machine_centre_production mcp
+         LEFT JOIN machine_centres mc ON mc.machine_id = mcp.machine_id
+         WHERE ${hasLine ? 'mcp.work_centre_id = ? AND ' : ''}DATE(mcp.prod_date) BETWEEN ? AND ?
+         GROUP BY mcp.machine_id
+         ORDER BY mcp.machine_id`,
+        params
+      );
+      res.json({ success: true, data: rows.map((r) => ({ ...r, work_centre_id: workCentreId })) });
+    } catch (error) {
+      logger.error('getReportLineMachines failed', error);
+      res.status(500).json({ success: false, error: 'Failed to load line machines' });
+    }
+  }
+
   async getBottleneckReport(req, res, next) {
     return this.getStoppageEventReport(req, res, next, 'bottleneck');
   }

@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import html2canvas from 'html2canvas';
 import { API_BASE_URL as API_BASE, apiFetch } from '../services/api';
 import { Pagination } from './Pagination';
+import { SearchableSelect } from './SearchableSelect';
 import * as XLSX from 'xlsx';
 import { minutesToDurationParts } from '../utils/formatCycleDuration';
 import {
@@ -987,12 +988,32 @@ export const Reports: React.FC = () => {
       .catch(() => {});
   }, []);
 
+  const [producedMachines, setProducedMachines] = React.useState<any[]>([]);
+  React.useEffect(() => {
+    if (!fromDate || !toDate) {
+      setProducedMachines([]);
+      return;
+    }
+    let cancelled = false;
+    const qs = new URLSearchParams({ fromDate, toDate });
+    if (selectedLine) qs.set('workCentreId', selectedLine);
+    apiFetch(`${API_BASE}/api/reports/line-machines?${qs}`)
+      .then(r => r.json())
+      .then(res => { if (!cancelled) setProducedMachines(res.success ? res.data : []); })
+      .catch(() => { if (!cancelled) setProducedMachines([]); });
+    return () => { cancelled = true; };
+  }, [selectedLine, fromDate, toDate]);
+
   const filteredMachines = React.useMemo(() => {
-    const list = selectedLine
+    const list: any[] = selectedLine
       ? machines.filter((m: any) => String(m.work_centre_id) === String(selectedLine))
-      : machines;
+      : [...machines];
+    const have = new Set(list.map((m: any) => String(m.machine_id)));
+    producedMachines.forEach((m: any) => {
+      if (!have.has(String(m.machine_id))) list.push(m);
+    });
     return [...list].sort((a: any, b: any) => String(a.machine_id || '').localeCompare(String(b.machine_id || '')));
-  }, [machines, selectedLine]);
+  }, [machines, selectedLine, producedMachines]);
 
   React.useEffect(() => {
     if (!selectedMachine || selectedMachine === ALL_MACHINES_VALUE) return;
@@ -2709,20 +2730,23 @@ export const Reports: React.FC = () => {
             {supportsMachineFilter(reportType) && (
               <div>
                 <label className={filterLabelClass}>Machine</label>
-                <select
+                <SearchableSelect
                   value={selectedMachine}
-                  onChange={(e) => setSelectedMachine(e.target.value)}
+                  onChange={(v) => setSelectedMachine(v || ALL_MACHINES_VALUE)}
                   disabled={reportType === 'hourly-production' && hourlyGroupBy === 'line'}
-                  className={`${filterInputClass} disabled:cursor-not-allowed disabled:opacity-50`}
-                >
-                  <option value={ALL_MACHINES_VALUE}>All machines</option>
-                  {filteredMachines.map((machine: any) => (
-                    <option key={machine.id || machine.machine_id} value={machine.machine_id}>
-                      {machine.machine_id}{' '}
-                      {machine.machine_name || machine.name ? `- ${machine.machine_name || machine.name}` : ''}
-                    </option>
-                  ))}
-                </select>
+                  placeholder="All machines"
+                  searchPlaceholder="Search machine..."
+                  footerCountLabel="machines"
+                  compact
+                  options={[
+                    { value: ALL_MACHINES_VALUE, label: 'All machines' },
+                    ...filteredMachines.map((machine: any) => ({
+                      value: String(machine.machine_id),
+                      label: machine.machine_name || machine.name || String(machine.machine_id),
+                      subLabel: String(machine.machine_id),
+                    })),
+                  ]}
+                />
               </div>
             )}
             {reportType === 'hourly-production' && (

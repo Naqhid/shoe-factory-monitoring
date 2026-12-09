@@ -82,14 +82,26 @@ export const MobileLineSelector: React.FC = () => {
             .filter((m: any) => m.machine_id)
             .sort((a: any, b: any) => a.machine_id.localeCompare(b.machine_id));
           setMachines(valid);
-          const uniqueLines = Array.from(
+          // Fallback when the work-centres request fails: lines that have machines assigned.
+          const machineLines = Array.from(
             new Set(valid.map((m: any) => m.work_centre_name).filter(Boolean))
           ) as string[];
-          setLines(uniqueLines.sort());
+          setLines(prev => (prev.length > 0 ? prev : machineLines.sort()));
         }
       })
       .catch(() => {})
       .finally(() => setLoading(false));
+
+    // All active lines, not only those that currently have machines assigned
+    apiFetch(`${API_BASE_URL}/api/tv-dashboard/work-centres`)
+      .then(r => r.json())
+      .then(result => {
+        if (result.success && Array.isArray(result.data)) {
+          const names = result.data.map((wc: any) => wc.name as string).filter(Boolean);
+          if (names.length > 0) setLines(names);
+        }
+      })
+      .catch(() => {});
   }, [navigate]);
 
   // Pre-select line from ?line= query param
