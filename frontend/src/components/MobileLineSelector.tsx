@@ -12,6 +12,41 @@ interface MachineEntry {
   work_centre_name: string | null;
 }
 
+interface MachineCentresResponse {
+  success: boolean;
+  data: MachineEntry[];
+  pagination?: {
+    totalPages?: number;
+  };
+}
+
+export async function fetchAllMachineCentres(): Promise<MachineEntry[]> {
+  const pageSize = 100;
+  const machines: MachineEntry[] = [];
+  let page = 1;
+  let totalPages = 1;
+
+  do {
+    const response = await apiFetch(
+      `${API_BASE_URL}/api/masters/machine_centres?page=${page}&limit=${pageSize}`
+    );
+    if (!response.ok) {
+      throw new Error(`Failed to load machines (HTTP ${response.status})`);
+    }
+
+    const result: MachineCentresResponse = await response.json();
+    if (!result.success || !Array.isArray(result.data)) {
+      throw new Error('The machine list response was invalid.');
+    }
+
+    machines.push(...result.data);
+    totalPages = Math.max(1, Number(result.pagination?.totalPages) || 1);
+    page += 1;
+  } while (page <= totalPages);
+
+  return machines;
+}
+
 export const MobileLineSelector: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -74,22 +109,19 @@ export const MobileLineSelector: React.FC = () => {
       return;
     }
 
-    apiFetch(`${API_BASE_URL}/api/masters/machine_centres?limit=100`)
-      .then(r => r.json())
-      .then(result => {
-        if (result.success) {
-          const valid = result.data
-            .filter((m: any) => m.machine_id)
-            .sort((a: any, b: any) => a.machine_id.localeCompare(b.machine_id));
-          setMachines(valid);
-          // Fallback when the work-centres request fails: lines that have machines assigned.
-          const machineLines = Array.from(
-            new Set(valid.map((m: any) => m.work_centre_name).filter(Boolean))
-          ) as string[];
-          setLines(prev => (prev.length > 0 ? prev : machineLines.sort()));
-        }
+    fetchAllMachineCentres()
+      .then(data => {
+        const valid = data
+          .filter(machine => machine.machine_id)
+          .sort((a, b) => a.machine_id.localeCompare(b.machine_id));
+        setMachines(valid);
+        // Fallback when the work-centres request fails: lines that have machines assigned.
+        const machineLines = Array.from(
+          new Set(valid.map(machine => machine.work_centre_name).filter(Boolean))
+        ) as string[];
+        setLines(prev => (prev.length > 0 ? prev : machineLines.sort()));
       })
-      .catch(() => {})
+      .catch(error => console.error('Failed to load mobile machines:', error))
       .finally(() => setLoading(false));
 
     // All active lines, not only those that currently have machines assigned

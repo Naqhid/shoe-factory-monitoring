@@ -304,6 +304,7 @@ export const ManualProductionEntryForm: React.FC = () => {
   const [prodFinishTime, setProdFinishTime] = React.useState('');
   const [prodOutputPairs, setProdOutputPairs] = React.useState('0');
   const [prodTargetMins, setProdTargetMins] = React.useState('0');
+  const [prodTargetMinsPerPair, setProdTargetMinsPerPair] = React.useState<number | null>(null);
   const [showProdEditForm, setShowProdEditForm] = React.useState(false);
   const [prodDeleteCandidate, setProdDeleteCandidate] = React.useState<any | null>(null);
   const [prodLastRefreshedAt, setProdLastRefreshedAt] = React.useState<Date | null>(null);
@@ -1466,8 +1467,11 @@ export const ManualProductionEntryForm: React.FC = () => {
     };
     setProdStartTime(fmt(row.start_time));
     setProdFinishTime(fmt(row.finish_time));
-    setProdOutputPairs(String(Number(row.output_pairs || 0)));
-    setProdTargetMins(String(Number(row.target_mins || 0)));
+    const outputPairs = Number(row.output_pairs || 0);
+    const targetMins = Number(row.target_mins || 0);
+    setProdOutputPairs(String(outputPairs));
+    setProdTargetMins(targetMins.toFixed(1));
+    setProdTargetMinsPerPair(outputPairs > 0 ? targetMins / outputPairs : null);
     setShowProdEditForm(true);
   };
 
@@ -3716,7 +3720,20 @@ export const ManualProductionEntryForm: React.FC = () => {
                       </div>
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">Output Pairs</label>
-                        <input type="number" min="0" value={prodOutputPairs} onChange={e => setProdOutputPairs(e.target.value)} className="w-full border border-gray-300 rounded-lg p-2.5 text-sm" />
+                        <input
+                          type="number"
+                          min="0"
+                          value={prodOutputPairs}
+                          onChange={e => {
+                            const value = e.target.value;
+                            setProdOutputPairs(value);
+                            const outputPairs = Number(value);
+                            if (prodTargetMinsPerPair !== null && Number.isFinite(outputPairs)) {
+                              setProdTargetMins((prodTargetMinsPerPair * outputPairs).toFixed(1));
+                            }
+                          }}
+                          className="w-full border border-gray-300 rounded-lg p-2.5 text-sm"
+                        />
                       </div>
                       <div>
                         <label className="block text-sm font-medium text-gray-700 mb-1">Target Mins (auto)</label>
@@ -3724,12 +3741,17 @@ export const ManualProductionEntryForm: React.FC = () => {
                           type="number"
                           min="0"
                           step="0.1"
-                          value={(Number(prodTargetMins) || 0).toFixed(1)}
+                          value={prodTargetMins}
                           onChange={(e) => {
-                            const target = Math.max(0, Number(e.target.value) || 0);
-                            setProdTargetMins(String(target));
+                            const value = e.target.value;
+                            setProdTargetMins(value);
+                            const targetMins = Number(value);
+                            const outputPairs = Number(prodOutputPairs);
+                            if (value !== '' && Number.isFinite(targetMins) && targetMins >= 0 && outputPairs > 0) {
+                              setProdTargetMinsPerPair(targetMins / outputPairs);
+                            }
                           }}
-                          className="w-full border border-gray-300 rounded-lg p-2.5 text-sm"
+                          className="w-full appearance-none border border-gray-300 rounded-lg p-2.5 text-sm [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                         />
                         <p className="text-xs text-gray-500 mt-1">Stored target for this production cycle; editable when needed</p>
                       </div>
